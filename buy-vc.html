@@ -326,6 +326,12 @@
     <div class="cb-sub">Working on the payment system.<br>Meanwhile, earn free VC below.</div>
   </div>
 
+  <div class="coming-banner" id="pay-notice" style="display:none;">
+    <div class="cb-tag" id="pay-notice-tag">// PAYMENT</div>
+    <div class="cb-title" id="pay-notice-title"></div>
+    <div class="cb-sub" id="pay-notice-sub"></div>
+  </div>
+
   <p class="section-title">// VC Packages</p>
   <div class="packages-grid">
 
@@ -405,19 +411,15 @@
   <div class="how-buy" style="margin-bottom:28px;">
     <div class="how-step">
       <div class="step-num">1</div>
-      <div class="step-text">Select a VC package above and click the button.</div>
+      <div class="step-text">Select a VC package above and press the button.</div>
     </div>
     <div class="how-step">
       <div class="step-num">2</div>
-      <div class="step-text">Send the exact USDT amount <strong>(BEP-20 / Binance Smart Chain)</strong> to the Vault wallet address shown in the popup.</div>
+      <div class="step-text">You are taken to a <strong>secure NOWPayments page</strong>. Pick the crypto you want to pay with and send the exact amount shown.</div>
     </div>
     <div class="how-step">
       <div class="step-num">3</div>
-      <div class="step-text">Copy your <strong>Binance TX ID</strong> (transaction hash) and paste it in the form.</div>
-    </div>
-    <div class="how-step">
-      <div class="step-num">4</div>
-      <div class="step-text">Your transaction is <strong>automatically verified</strong> — VC is credited to your balance instantly once confirmed on the blockchain.</div>
+      <div class="step-text">Come back to the Vault. Your VC is <strong>credited automatically</strong> once the blockchain confirms (usually a few minutes). No TX ID needed.</div>
     </div>
   </div>
 
@@ -439,23 +441,18 @@
         </div>
         <div style="text-align:right;">
           <div id="modal-usdt-display" style="font-family:'Share Tech Mono',monospace;font-size:1rem;color:var(--accent);letter-spacing:1px;">— USDT</div>
-          <div style="font-family:'Share Tech Mono',monospace;font-size:0.65rem;color:var(--text-dim);letter-spacing:2px;margin-top:4px;">YOU SEND</div>
+          <div style="font-family:'Share Tech Mono',monospace;font-size:0.65rem;color:var(--text-dim);letter-spacing:2px;margin-top:4px;">YOU PAY</div>
         </div>
       </div>
 
-      <!-- Wallet info box -->
       <div class="info-box">
-        <div>// Send exact USDT <span>(BEP-20 / BSC)</span> to this address:</div>
-        <span class="wallet-addr" id="modal-wallet-addr"><span class="spinner"></span> Loading...</span>
-        <div style="margin-top:6px;">// Then paste your TX ID below &amp; submit</div>
-        <div>// VC credited <span>automatically</span> once blockchain confirms</div>
+        <div>// You will pay on a <span>secure NOWPayments page</span></div>
+        <div style="margin-top:6px;">// Choose any supported crypto there</div>
+        <div>// VC credited <span>automatically</span> once the blockchain confirms</div>
       </div>
 
-      <label>Your Binance TX ID</label>
-      <input type="text" id="buy-tx" placeholder="Paste transaction hash here...">
-
       <div class="status-msg" id="buy-status"></div>
-      <button class="btn-submit" id="btn-submit" onclick="submitPayment()">[ SUBMIT PAYMENT ]</button>
+      <button class="btn-submit" id="btn-submit" onclick="createInvoice()">[ PAY WITH CRYPTO ]</button>
       <button class="btn-cancel" onclick="closeModal()">Cancel</button>
     </div>
 
@@ -472,13 +469,16 @@
 
 <script>
 const API = 'https://youngbill44.pythonanywhere.com/api';
+/* Supabase Edge Function that creates the NOWPayments invoice.
+   (project ref filled in) */
+const INVOICE_FN = 'https://pesrhpgixkronvzeouek.supabase.co/functions/v1/smooth-function';
 let token = localStorage.getItem('gv_token');
 if (!token) location.href = 'login.html';
 
 let activePkg = null;
 
-/* Payments paused: set to true when the new payment system is live */
-const PAYMENTS_ENABLED = false;
+/* Payments are live via NOWPayments. Set to false to pause. */
+const PAYMENTS_ENABLED = true;
 if (!PAYMENTS_ENABLED) {
   document.body.classList.add('payments-off');
   document.querySelectorAll('.pkg-btn').forEach(b => { b.textContent = '[ COMING SOON ]'; });
@@ -517,45 +517,22 @@ async function loadBalance() {
   }
 }
 
-/* ── LOAD WALLET ADDRESS ── */
-async function loadWallet() {
-  const el = document.getElementById('modal-wallet-addr');
-  el.innerHTML = '<span class="spinner"></span> Loading...';
-  try {
-    const res  = await fetchWithAuth(`${API}/settings/wallet`);
-    const data = await res.json();
-    const addr = data.wallet_address || data.address || null;
-    if (addr) {
-      el.textContent = addr;
-    } else {
-      el.textContent = 'Contact admin for wallet address';
-    }
-  } catch(e) {
-    el.textContent = 'Contact admin for wallet address';
-  }
-}
-
 /* ── OPEN BUY MODAL ── */
 function openBuy(pkgKey) {
-  if (!PAYMENTS_ENABLED) return;
+  if (!PAYMENTS_ENABLED || !PACKAGES[pkgKey]) return;
   activePkg = { key: pkgKey, ...PACKAGES[pkgKey] };
 
-  // Populate summary
   document.getElementById('modal-vc-display').innerHTML =
-    `${activePkg.vc} <span style="font-size:0.75rem;color:var(--text-dim);">VC</span>`;
-  document.getElementById('modal-usdt-display').textContent = `${activePkg.usdt} USDT`;
+    `${activePkg.vc.toLocaleString()} <span style="font-size:0.75rem;color:var(--text-dim);">VC</span>`;
+  document.getElementById('modal-usdt-display').textContent = `$${activePkg.usdt}`;
 
-  // Reset form
-  document.getElementById('buy-tx').value = '';
   document.getElementById('buy-status').style.display = 'none';
-  document.getElementById('btn-submit').disabled = false;
-  document.getElementById('btn-submit').textContent = '[ SUBMIT PAYMENT ]';
+  const btn = document.getElementById('btn-submit');
+  btn.disabled = false;
+  btn.textContent = '[ PAY WITH CRYPTO ]';
 
-  // Show form, hide confirmation
   document.getElementById('modal-form-view').style.display = 'block';
   document.getElementById('modal-confirm-view').classList.remove('active');
-
-  loadWallet();
   document.getElementById('modal-buy').classList.add('active');
 }
 
@@ -564,52 +541,67 @@ function closeModal() {
   activePkg = null;
 }
 
-/* ── SUBMIT PAYMENT ── */
-async function submitPayment() {
-  if (!PAYMENTS_ENABLED) return;
-  const tx  = document.getElementById('buy-tx').value.trim();
+/* ── CREATE INVOICE → redirect to NOWPayments ── */
+async function createInvoice() {
+  if (!PAYMENTS_ENABLED || !activePkg) return;
   const btn = document.getElementById('btn-submit');
   const msg = document.getElementById('buy-status');
 
-  if (!tx) { showStatus(msg, '// TX ID is required.', true); return; }
-
   btn.disabled = true;
-  btn.textContent = '[ VERIFYING ON BLOCKCHAIN... ]';
+  btn.textContent = '[ CREATING INVOICE... ]';
 
   try {
-    const res = await fetchWithAuth(`${API}/vc/purchase`, {
+    const res  = await fetch(INVOICE_FN, {
       method: 'POST',
-      body: JSON.stringify({
-        package:       activePkg.key,
-        usdt_amount:   activePkg.usdt,
-        vc_amount:     activePkg.vc,
-        binance_tx_id: tx
-      })
+      headers: h(),
+      body: JSON.stringify({ package: activePkg.key })
     });
+    if (res.status === 401) { localStorage.removeItem('gv_token'); location.href = 'login.html'; return; }
+    const data = await res.json().catch(() => ({}));
 
-    const data = await res.json();
-
-    if (res.ok && data.status === 'success') {
-      // Auto-verified — show success with new balance
-      const newBal = data.new_balance ?? null;
-      document.getElementById('confirm-msg').innerHTML =
-        `<strong style="color:var(--vc);">${activePkg.vc} VC</strong> has been credited to your account instantly!${newBal !== null ? `<br>New balance: <strong style="color:var(--vc);">${newBal} VC</strong>` : ''}`;
-      if (newBal !== null) {
-        localStorage.setItem('gv_vc', newBal);
-        document.getElementById('hero-vc-balance').textContent = `⬡ ${Number(newBal).toLocaleString()} VC`;
-      }
-      document.getElementById('modal-form-view').style.display = 'none';
-      document.getElementById('modal-confirm-view').classList.add('active');
-    } else {
-      showStatus(msg, data.message || '// Verification failed. Please try again.', true);
-      btn.disabled = false;
-      btn.textContent = '[ SUBMIT PAYMENT ]';
+    const ok = /^https:\/\/([a-z0-9-]+\.)?nowpayments\.io\//i;
+    if (res.ok && data.status === 'success' && ok.test(data.invoice_url || '')) {
+      location.href = data.invoice_url;
+      return;
     }
-  } catch(e) {
+    showStatus(msg, data.message || '// Could not start the payment. Please try again.', true);
+  } catch (e) {
     showStatus(msg, '// Network error. Please check your connection.', true);
-    btn.disabled = false;
-    btn.textContent = '[ SUBMIT PAYMENT ]';
   }
+  btn.disabled = false;
+  btn.textContent = '[ PAY WITH CRYPTO ]';
+}
+
+/* ── RETURNING FROM THE PAYMENT PAGE ── */
+function showNotice(tag, title, sub) {
+  document.getElementById('pay-notice-tag').textContent   = tag;
+  document.getElementById('pay-notice-title').textContent = title;
+  document.getElementById('pay-notice-sub').innerHTML     = sub;
+  document.getElementById('pay-notice').style.display     = 'block';
+}
+
+function handleReturn() {
+  const p = new URLSearchParams(location.search);
+  if (p.get('paid')) {
+    showNotice('// PAYMENT SENT', 'WAITING FOR CONFIRMATION',
+      'Your VC is added automatically once the blockchain confirms.<br>This usually takes a few minutes. Your balance updates here by itself.');
+    let tries = 0;
+    const start = parseInt(localStorage.getItem('gv_vc') || '0');
+    const timer = setInterval(async () => {
+      tries++;
+      await loadBalance();
+      const now = parseInt(localStorage.getItem('gv_vc') || '0');
+      if (now > start) {
+        clearInterval(timer);
+        showNotice('// PAYMENT VERIFIED', 'VC CREDITED', 'Your balance has been updated.');
+      } else if (tries >= 30) {
+        clearInterval(timer);   // stop after ~5 minutes; the VC still arrives when confirmed
+      }
+    }, 10000);
+  } else if (p.get('cancelled')) {
+    showNotice('// PAYMENT', 'CANCELLED', 'No money was taken. You can pick a package and try again.');
+  }
+  if (p.get('paid') || p.get('cancelled')) history.replaceState(null, '', location.pathname);
 }
 
 /* ── UTILS ── */
@@ -621,6 +613,7 @@ function showStatus(el, text, err) {
 
 /* ── INIT ── */
 loadBalance();
+handleReturn();
 </script>
 </body>
 </html>
