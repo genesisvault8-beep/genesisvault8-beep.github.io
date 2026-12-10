@@ -1,5 +1,5 @@
 // GENESIS VAULT — SERVICE WORKER v1.1
-const CACHE_NAME = 'genesisvault-v23';
+const CACHE_NAME = 'genesisvault-v25';
 
 const STATIC_ASSETS = [
   '/',
